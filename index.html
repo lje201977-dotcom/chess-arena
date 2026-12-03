@@ -727,7 +727,7 @@ function onDoc(d){if(!GM)return;const prev=GM.doc;
  if(same&&prev.req&&!d.req&&prev.req.by===GM.myCol&&d.mv.length===prev.mv.length&&!d.res)toast(t('declined'));
  if(VIEW!=='game')return;
  if(d.req&&GM.myCol&&d.req.by!==GM.myCol&&!(same&&prev.req)){mclose();SFX.pop()}
- const A=GM.anim;if(!$('#board'))buildGame();updGame();if(!simOn())clearPfx();
+ const A=GM.anim;if(!$('#board'))buildGame();updGame();if(!simOn()){clearPfx();drawArrows()}
  if(A)moveFx(A,r);
  if(d.res&&!(same&&prev.res))onEnd(d,same);
  if(!d.res&&same&&prev.res)unrecord(d.gid);
@@ -779,9 +779,9 @@ setInterval(()=>{if(!GM||!GM.doc||VIEW!=='game')return;const d=GM.doc;for(const 
 setInterval(()=>{if(!GM||GM.kind!=='table'||!GM.doc||!db)return;const d=GM.doc;if(d.st!=='play'||d.res||!humanOpp())return;const o=d.P[oppCol()];const p=PRES[o.pid];if(!p||now()-p.ts>Math.max(150000,HB*4)){const nd=clone(d);const c=GM.r.s.t;if(nd.tc.m)nd.cl[c]=Math.max(0,remain(c));nd.st='pause';nd.pz={by:'disc',at:now()};save(nd)}},6000);
 // ---------- input ----------
 function bindBoard(){const B=$('#board');let drag=null;
- B.addEventListener('pointerdown',e=>{ac();const sq=e.target.closest('.sq');if(!sq)return;const i=+sq.dataset.i;
+ B.addEventListener('pointerdown',e=>{ac();const sq=e.target.closest('.sq');if(!sq)return;const i=+sq.dataset.i;if(simOn()&&GM.sim!==i&&!GM.legal.some(m=>m.f===GM.sim&&m.t===i))closeSim();
   if(GM.sel!=null&&GM.sel!==i&&GM.legal.some(m=>m.f===GM.sel&&m.t===i)){tryMove(GM.sel,i);return}
-  const p=GM.r.s.b[i];if(p&&canMove()&&CE.col(p)===GM.r.s.t){GM.sel=i;if(simOn()&&GM.sim!==i){GM.sim=false;drawArrows();updPieces()}updSquares();updCoach();
+  const p=GM.r.s.b[i];if(p&&canMove()&&CE.col(p)===GM.r.s.t){GM.sel=i;updSquares();updCoach();
    const pe=$(`#pcs [data-sq="${i}"]`);if(pe){const g=document.createElement('div');g.className='ghost';g.innerHTML=psvg(p);const w=B.getBoundingClientRect().width/8*1.15;g.style.width=g.style.height=w+'px';g.style.left=e.clientX+'px';g.style.top=e.clientY+'px';document.body.appendChild(g);drag={g,pe,i,moved:false};try{B.setPointerCapture(e.pointerId)}catch(x){}}}
   else{GM.sel=null;updSquares();updCoach()}});
  B.addEventListener('pointermove',e=>{if(!drag)return;drag.g.style.left=e.clientX+'px';drag.g.style.top=e.clientY+'px';if(!drag.moved){drag.moved=true;drag.pe.classList.add('drag')}});
@@ -790,14 +790,14 @@ function bindBoard(){const B=$('#board');let drag=null;
 function tryMove(f,to){const ms=GM.legal.filter(m=>m.f===f&&m.t===to);if(!ms.length)return;GM.sel=null;
  if(ms[0].pr){const c=GM.r.s.t;modal(`<h2>${t('promoT')}</h2><div class="promo">${['q','r','b','n'].map(p=>`<button data-a="promo" data-v="${CE.uci(ms[0]).slice(0,4)+p}">${psvg(c==='w'?p.toUpperCase():p)}</button>`).join('')}</div>`);return}
  doMove(CE.uci(ms[0]))}
-async function doMove(u){const d=clone(GM.doc);const m=CE.findUci(GM.r.s,u);if(!m)return;const tm=GM.r.s.t;
+async function doMove(u){closeSim();const d=clone(GM.doc);const m=CE.findUci(GM.r.s,u);if(!m)return;const tm=GM.r.s.t;
  if(d.tc.m)d.cl[tm]=Math.max(0,remain(tm))+d.tc.inc*1000;d.mv.push(u);d.lm=now();d.req=null;
  const r=CE.replay(d.mv);const st=CE.status(r.s,r.keys);if(st.over){d.res={win:st.win,why:st.why};d.st='over'}
  try{await save(d)}catch(e){}}
 // ---------- effects ----------
 function sqBox(i){const{x,y}=disp(i);return`left:${x*12.5}%;top:${y*12.5}%`}
 function moveFx(m,r){const chk=CE.inCheck(r.s);if(m.x){const pt=CE.low(m.x),at=m.fl===2?m.t+(CE.col(m.p)==='w'?8:-8):m.t;captureFx(m,at,m.x);
-  if(pt==='q')setTimeout(()=>queenAlarm(m.x,at,1),750);else if(pt==='n')setTimeout(()=>knightDeath(m.x,at,1),900);aiEmoOnCapture(m)}else SFX.move();if(chk&&!GM.doc.res)setTimeout(SFX.check,150)}
+  if(pt==='q'&&(GM.myCol===null||GM.myCol===CE.col(m.x)))setTimeout(()=>queenAlarm(m.x,at,1),750);else if(pt==='n')setTimeout(()=>knightDeath(m.x,at,1),900);aiEmoOnCapture(m)}else SFX.move();if(chk&&!GM.doc.res)setTimeout(SFX.check,150)}
 
 // ---------- capture choreography (by attacker type) ----------
 const WEAP={sword:`<svg viewBox="0 0 100 100"><defs><linearGradient id="swB" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#c9d2dc"/><stop offset="1" stop-color="#6f7b89"/></linearGradient></defs><path d="M46 4L54 4L56 64L44 64Z" fill="url(#swB)" stroke="#2d3742" stroke-width="1.5"/><path d="M50 6V62" stroke="#fff" stroke-opacity=".85" stroke-width="1.2"/><rect x="32" y="64" width="36" height="7" rx="3" fill="#e9b949" stroke="#5a3d08" stroke-width="1.5"/><rect x="46.5" y="71" width="7" height="17" rx="2" fill="#6b3d1a"/><circle cx="50" cy="91" r="5" fill="#e9b949" stroke="#5a3d08" stroke-width="1.5"/></svg>`,
@@ -849,7 +849,8 @@ function purpose(s0,a){const s=CE.clone(s0);const m=CE.findUci(s,a.u);if(!m)retu
  return{cap,atk,def:def.slice(0,2),txt}}
 const SCOPE=`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="#ff2a2a" stroke-width="5"/><circle cx="50" cy="50" r="22" fill="none" stroke="#ff2a2a" stroke-width="3"/><path d="M50 0V30M50 70V100M0 50H30M70 50H100" stroke="#ff2a2a" stroke-width="5"/><circle cx="50" cy="50" r="4" fill="#ff2a2a"/></svg>`;
 const SHIELD=`<svg viewBox="0 0 100 100"><defs><radialGradient id="shG" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#e6f7ff"/><stop offset=".5" stop-color="#4fb2ff"/><stop offset="1" stop-color="#1d4fc0"/></radialGradient></defs><path d="M50 4L90 18V48Q90 80 50 97Q10 80 10 48V18Z" fill="url(#shG)" fill-opacity=".42" stroke="#9fe0ff" stroke-width="5"/><path d="M50 14L80 25V48Q80 72 50 86" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="3"/></svg>`;
-function clearPfx(){document.querySelectorAll('#fx .pfx').forEach(x=>x.remove())}
+function clearPfx(){document.querySelectorAll('#fx .pfx,#fx .ghostp').forEach(x=>x.remove());document.querySelectorAll('#pcs .pc').forEach(x=>{x.style.opacity=''})}
+function closeSim(){if(!GM)return;const was=simOn();GM.sim=false;clearPfx();drawArrows();if(was){updPieces();updCoach()}}
 function showPfx(P){clearPfx();if(!P)return;const fx=$('#fx');const add=(i,cls,svg)=>{const e=document.createElement('div');e.className='pfx '+cls;e.style.cssText=sqBox(i);e.innerHTML=svg;fx.appendChild(e)};
  if(P.cap>=0)add(P.cap,'scope',SCOPE);P.atk.forEach(i=>add(i,'scope',SCOPE));P.def.forEach(i=>add(i,'shield',SHIELD));if(P.atk.length||P.cap>=0)SFX.lock();else if(P.def.length)SFX.shield()}
 function puff(i){const e=document.createElement('div');e.className='puff';e.style.cssText=sqBox(i);e.innerHTML=`<svg viewBox="0 0 100 100">${[0,60,120,180,240,300].map(a=>`<circle cx="${50+Math.cos(a/57.3)*28}" cy="${50+Math.sin(a/57.3)*28}" r="12" fill="#f5e6c8" opacity=".85"/>`).join('')}</svg>`;$('#fx').appendChild(e);setTimeout(()=>e.remove(),700)}
@@ -942,7 +943,7 @@ function drawArrows(){const a=$('#arr');if(!a)return;const L=simList();if(!L.len
   return`<line x1="${f.x+.5}" y1="${f.y+.5}" x2="${to.x+.5-dx/Ln*.3}" y2="${to.y+.5-dy/Ln*.3}" stroke="${cols[i]}" stroke-width="${.2-i*.03}" stroke-linecap="round" opacity=".9" marker-end="url(#ah${i})"/><circle cx="${to.x+.5}" cy="${to.y+.5}" r=".22" fill="${cols[i]}" opacity=".9"/><text x="${to.x+.5}" y="${to.y+.6}" text-anchor="middle" font-size=".3" font-weight="800" fill="#111">${i+1}</text>`}).join('')}
 function clearArrows(){const a=$('#arr');if(a)a.innerHTML=''}
 function preview(i){const a=simList()[i];if(!a)return;showPfx(purpose(GM.r.s,a));const s=CE.clone(GM.r.s);const m=CE.findUci(s,a.u);if(!m)return;const fx=$('#fx');
- const ghost=(p,f,to,delay)=>{const e=document.createElement('div');e.className='pc';e.style.cssText=sqBox(f)+';opacity:.85;transition:transform .7s ease '+delay+'ms;z-index:9';e.innerHTML=psvg(p);fx.appendChild(e);const A=disp(f),Z=disp(to);requestAnimationFrame(()=>requestAnimationFrame(()=>{e.style.transform=`translate(${(Z.x-A.x)*100}%,${(Z.y-A.y)*100}%)`}));setTimeout(()=>e.remove(),2600);return e};
+ const ghost=(p,f,to,delay)=>{const e=document.createElement('div');e.className='pc ghostp';e.style.cssText=sqBox(f)+';opacity:.85;transition:transform .7s ease '+delay+'ms;z-index:9';e.innerHTML=psvg(p);fx.appendChild(e);const A=disp(f),Z=disp(to);requestAnimationFrame(()=>requestAnimationFrame(()=>{e.style.transform=`translate(${(Z.x-A.x)*100}%,${(Z.y-A.y)*100}%)`}));setTimeout(()=>e.remove(),2600);return e};
  const src=$(`#pcs [data-sq="${m.f}"]`);if(src){src.style.opacity='.25';setTimeout(()=>{src.style.opacity=''},2600)}
  ghost(m.pr?(s.t==='w'?m.pr.toUpperCase():m.pr):m.p,m.f,m.t,0);
  if(a.rep){CE.make(s,m);const r=CE.findUci(s,a.rep);if(r){const g=ghost(r.p,r.f,r.t,900);g.style.filter='drop-shadow(0 0 6px #e5322d)'}}}
@@ -995,7 +996,7 @@ const ACT={
  twatch:v=>openTable(+v),tresume:v=>openTable(+v),
  tclean:async v=>{const L=await lockT(+v);if(L)await setT(+v,{st:'empty'})},
  promo:v=>{mclose();doMove(v)},
- sim:v=>{if(!GM||!GM.an)return;const q=+v;if(GM.sim===q){GM.sim=false;clearPfx()}else{GM.sim=q;GM.sel=q}updSquares();updPieces();updCoach();drawArrows();if(simOn())setTimeout(()=>preview(0),350)},prev:v=>preview(+v),emo:v=>{if(GM&&GM.doc)sendEmo(v)},
+ sim:v=>{if(!GM||!GM.an)return;const q=+v;if(GM.sim===q){closeSim();return}else{clearPfx();GM.sim=q;GM.sel=q}updSquares();updPieces();updCoach();drawArrows();if(simOn())setTimeout(()=>preview(0),350)},prev:v=>preview(+v),emo:v=>{if(GM&&GM.doc)sendEmo(v)},
  undo:async()=>{const d=GM.doc;if(!d.mv.length)return;mclose();
   if(humanOpp()){if(d.req)return;const nd=clone(d);nd.req={k:'undo',by:GM.myCol,at:now()};await save(nd);toast(t('sent'));return}
   const nd=clone(d);let n=2;if(GM.kind!=='local'){n=GM.r.s.t===GM.myCol?2:1}n=Math.min(n,nd.mv.length);nd.mv.splice(nd.mv.length-n,n);nd.res=null;nd.st='play';nd.req=null;nd.lm=now();aiKey='';await save(nd)},
